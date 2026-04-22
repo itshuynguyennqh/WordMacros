@@ -1,0 +1,2318 @@
+Sub RemoveNumber()
+    Dim rng As Range
+    Set rng = Selection.Range  ' Define the range as the selected text
+    
+    With rng.Find
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        .Text = "^13[0-9]. "
+        .Replacement.Text = "^13" ' Ch? gi? l?i xu?ng dòng
+        .Forward = True
+        .Wrap = wdFindStop  ' Stop at the end of the selection
+        .Format = False
+        .MatchWildcards = True
+        .Execute Replace:=wdReplaceAll
+    End With
+    
+    With rng.Find
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        .Text = "^13[0-9][0-9]. "
+        .Replacement.Text = "^13"
+        .Forward = True
+        .Wrap = wdFindStop
+        .Format = False
+        .MatchWildcards = True
+        .Execute Replace:=wdReplaceAll
+    End With
+    
+    With rng.Find
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        .Text = "^13[0-9]:"
+        .Replacement.Text = "^13"
+        .Forward = True
+        .Wrap = wdFindStop
+        .Format = False
+        .MatchWildcards = True
+        .Execute Replace:=wdReplaceAll
+    End With
+    
+    With rng.Find
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        .Text = "^13[0-9][0-9]:"
+        .Replacement.Text = "^13"
+        .Forward = True
+        .Wrap = wdFindStop
+        .Format = False
+        .MatchWildcards = True
+        .Execute Replace:=wdReplaceAll
+    End With
+    
+    rng.Find.ClearFormatting
+    rng.Find.Replacement.ClearFormatting
+End Sub
+
+
+Sub ConvertShadingToHighlightInSelection()
+    Dim rng As Range
+    ' Ki?m tra xem có vùng nào du?c ch?n không
+    If Selection.Type <> wdNoSelection Then
+        For Each rng In Selection.Range.Words
+            ' N?u t? có shading khác m?c d?nh
+            If rng.Shading.BackgroundPatternColor <> wdColorAutomatic Then
+                ' Áp d?ng highlight màu vàng
+                rng.HighlightColorIndex = wdYellow
+                ' Xóa b? shading
+                rng.Shading.BackgroundPatternColor = wdColorAutomatic
+            End If
+        Next rng
+    Else
+        MsgBox "Vui lòng ch?n do?n van b?n c?n chuy?n d?i."
+    End If
+End Sub
+Option Explicit
+
+Option Explicit
+
+Option Explicit
+
+Option Explicit
+
+Option Explicit
+Option Explicit
+Option Explicit
+
+' B?t tham chi?u d?n 'Microsoft VBScript Regular Expressions 5.5'
+' Trong trình so?n th?o VBA, di d?n Tools > References... và tick vào ô dó.
+' Ho?c s? d?ng CreateObject nhu trong code này (không c?n tham chi?u).
+
+Option Explicit
+
+'================================================================================
+' HU?NG D?N S? D?NG
+' 1. M? tài li?u Word c?a b?n.
+' 2. Nh?n Alt + F11 d? m? trình so?n th?o VBA.
+' 3. Trong c?a s? Project (bên trái), nh?p chu?t ph?i vào tài li?u c?a b?n
+'    (ví d?: "Project (TenTaiLieuCuaBan)") > Insert > Module.
+' 4. Dán TOÀN B? mã này vào c?a s? module tr?ng v?a xu?t hi?n.
+' 5. Ðóng c?a s? VBA (nh?n X).
+' 6. Quay l?i Word, nh?n Alt + F8.
+' 7. Ch?n "HighlightCorrectAnswers" và nh?n "Run".
+'================================================================================
+
+' --- HÀM CHÍNH Ð? CH?Y ---
+Public Sub HighlightCorrectAnswers()
+    Dim answerDict As Object
+    Dim keysArray As Variant
+    Dim qNum As String, nextQNum As String, correctLetter As String
+    Dim startRng As Range, endRng As Range, qRange As Range, keyFindRng As Range
+    Dim i As Long
+    
+    ' T?o m?t d?i tu?ng Dictionary d? luu tr? dáp án (Câu 1 -> D)
+    Set answerDict = CreateObject("Scripting.Dictionary")
+    
+    ' 1. Ð?c và phân tích "Answers Keys"
+    If Not ParseAnswerKey(answerDict) Then
+        MsgBox "Không th? tìm th?y m?c 'Answers Keys' trong tài li?u." & vbCrLf & _
+               "Vui lòng d?m b?o b?n có danh sách dáp án ? cu?i file.", _
+               vbExclamation, "L?i"
+        Exit Sub
+    End If
+    
+    ' 2. Xóa t?t c? các màu highlight cu
+    ActiveDocument.content.HighlightColorIndex = wdNoHighlight
+    
+    ' 3. L?y danh sách các câu h?i dã du?c d?c
+    keysArray = answerDict.Keys
+    
+    ' 4. L?p qua t?ng câu h?i d? tìm và tô màu
+    For i = 0 To UBound(keysArray)
+        qNum = keysArray(i)
+        correctLetter = answerDict(qNum)
+        
+        ' 4.1. Tìm v? trí B?T Ð?U c?a câu h?i (ví d?: "1.")
+        Set startRng = FindTextRange(qNum & ".")
+        
+        If Not startRng Is Nothing Then
+            ' 4.2. Xác d?nh ph?m vi TÌM KI?M (t? câu này d?n câu ti?p theo)
+            Set endRng = ActiveDocument.Range(startRng.End, ActiveDocument.content.End)
+            
+            ' Xác d?nh di?m K?T THÚC
+            If i < UBound(keysArray) Then
+                ' N?u không ph?i câu cu?i, tìm câu h?i ti?p theo (ví d?: "2.")
+                nextQNum = keysArray(i + 1) & "."
+                Set keyFindRng = endRng.Duplicate
+                keyFindRng.Find.Text = nextQNum
+                If keyFindRng.Find.Execute Then
+                    endRng.End = keyFindRng.Start ' Ð?t di?m cu?i là d?u câu ti?p theo
+                End If
+            Else
+                ' N?u là câu cu?i, tìm ch? "Answers Keys"
+                Set keyFindRng = endRng.Duplicate
+                keyFindRng.Find.Text = "Answers Keys"
+                If keyFindRng.Find.Execute Then
+                    endRng.End = keyFindRng.Start ' Ð?t di?m cu?i là d?u m?c Answer Keys
+                End If
+            End If
+            
+            ' 4.3. T?o ph?m vi tìm ki?m cu?i cùng cho câu h?i này
+            Set qRange = ActiveDocument.Range(startRng.Start, endRng.End)
+            
+            ' 4.4. Tìm và tô màu l?a ch?n dúng (ví d?: "D.") trong ph?m vi dó
+            Call HighlightChoicePrefix(qRange, correctLetter & ".")
+        End If
+    Next i
+    
+    MsgBox "Hoàn thành!" & vbCrLf & "Ðã tô vàng " & answerDict.Count & " dáp án.", _
+           vbInformation, "Xong"
+End Sub
+
+
+' --- HÀM PH?: Ð?c và phân tích m?c "Answers Keys" ---
+Private Function ParseAnswerKey(ByRef dict As Object) As Boolean
+    Dim rng As Range
+    Dim re As Object
+    Dim matches As Object, m As Object
+    Dim keyText As String
+    
+    ' 1. Tìm m?c "Answers Keys"
+    Set rng = ActiveDocument.content
+    rng.Find.ClearFormatting
+    rng.Find.Text = "Answers Keys"
+    rng.Find.Wrap = wdFindStop
+    
+    If Not rng.Find.Execute Then
+        ParseAnswerKey = False ' Không tìm th?y
+        Exit Function
+    End If
+    
+    ' 2. L?y toàn b? van b?n t? "Answers Keys" d?n h?t tài li?u
+    rng.Collapse wdCollapseEnd
+    rng.End = ActiveDocument.content.End
+    keyText = rng.Text
+    
+    ' 3. Dùng Regular Expression d? trích xu?t "S?. Ch?"
+    Set re = CreateObject("VBScript.RegExp")
+    With re
+        .Global = True
+        .Multiline = True
+        .IgnoreCase = True
+        ' Pattern: (s?) + (d?u ch?m) + (kho?ng tr?ng) + (ch? A, B, C, ho?c D)
+        .Pattern = "^\s*(\d+)\.\s*([A-D])"
+    End With
+    
+    If re.Test(keyText) Then
+        Set matches = re.Execute(keyText)
+        For Each m In matches
+            ' Thêm vào Dictionary: Key = S? câu, Item = Ch? dáp án
+            If Not dict.Exists(m.SubMatches(0)) Then
+                dict.Add key:=m.SubMatches(0), Item:=m.SubMatches(1)
+            End If
+        Next
+        ParseAnswerKey = True ' Tìm th?y và x? lý thành công
+    Else
+        ParseAnswerKey = False ' Tìm th?y "Answers Keys" nhung không có dáp án
+    End If
+End Function
+
+
+' --- HÀM PH?: Tô màu các l?a ch?n tìm th?y ---
+Private Sub HighlightChoicePrefix(ByVal searchRng As Range, ByVal prefix As String)
+    Dim findRng As Range
+    Dim startPos As Long
+    Dim prevChar As String
+    
+    Set findRng = searchRng.Duplicate
+    
+    With findRng.Find
+        .ClearFormatting
+        .Text = prefix
+        .MatchCase = True
+        .MatchWholeWord = False
+        .Wrap = wdFindStop
+        .Forward = True
+        
+        ' L?p d? tìm t?t c? các l?n xu?t hi?n trong ph?m vi
+        Do While .Execute = True
+            ' Ki?m tra xem dây có ph?i là m?t l?a ch?n th?c s? không
+            ' (d?ng d?u dòng, ho?c d?ng sau kho?ng tr?ng/tab)
+            startPos = findRng.Start
+            
+            ' Ki?m tra xem nó có ? d?u do?n van không
+            If startPos = findRng.Paragraphs(1).Range.Start Then
+                findRng.HighlightColorIndex = wdYellow
+            Else
+                ' Ki?m tra ký t? ngay tru?c nó
+                prevChar = ActiveDocument.Range(startPos - 1, startPos).Text
+                If prevChar = " " Or prevChar = vbTab Or prevChar = vbCr Then
+                    findRng.HighlightColorIndex = wdYellow
+                End If
+            End If
+            
+            ' Di chuy?n ph?m vi d? tìm l?n ti?p theo
+            findRng.Collapse wdCollapseEnd
+        Loop
+    End With
+End Sub
+
+
+' --- HÀM PH?: Tìm v? trí c?a m?t do?n text ---
+Private Function FindTextRange(ByVal findText As String) As Range
+    Dim rng As Range
+    Set rng = ActiveDocument.content
+    
+    With rng.Find
+        .ClearFormatting
+        .Text = findText
+        .MatchCase = True
+        .MatchWholeWord = False ' Quan tr?ng d? tìm "1." thay vì "1"
+        .Wrap = wdFindStop
+        .Forward = True
+        
+        If .Execute Then
+            Set FindTextRange = rng
+        Else
+            Set FindTextRange = Nothing
+        End If
+    End With
+End Function
+
+
+
+
+
+
+
+
+
+
+
+Public Sub KhopSoThuTuCauHoi()
+    ' --- KHAI BÁO BI?N ---
+    Dim sel As Selection ' Ð?i di?n cho vùng van b?n du?c ch?n
+    Dim selRange As Range ' Vùng làm vi?c, d? không thay d?i l?a ch?n g?c khi dang x? lý
+    Dim regEx As Object    ' Ð?i tu?ng bi?u th?c chính quy d? tìm ki?m m?u
+    Dim matches As Object  ' T?p h?p các k?t qu? tìm th?y
+    Dim match As Object    ' M?t k?t qu? tìm th?y
+    
+    ' S? d?ng Collection d? luu danh sách các s?, linh ho?t hon m?ng
+    Dim paragraphNumbers As New Collection
+    Dim questionNumbers As New Collection
+    
+    Dim i As Long ' Bi?n d?m cho vòng l?p
+    
+    ' X? lý l?i n?u có s? c? x?y ra
+    On Error GoTo ErrorHandler
+
+    ' --- KI?M TRA Ð?U VÀO ---
+    ' L?y vùng van b?n ngu?i dùng dang ch?n
+    Set sel = Application.Selection
+    
+    ' Ki?m tra xem ngu?i dùng dã ch?n van b?n hay chua
+    If sel.Type = wdSelectionIP Or Len(sel.Text) < 2 Then
+        MsgBox "Vui lòng bôi den (ch?n) toàn b? do?n van b?n c?n x? lý tru?c khi ch?y macro.", vbInformation, "Chua Ch?n Van B?n"
+        Exit Sub
+    End If
+    
+    ' Sao chép vùng ch?n vào m?t bi?n Range d? x? lý an toàn
+    Set selRange = sel.Range
+
+    ' --- KH?I T?O BI?U TH?C CHÍNH QUY (Regular Expression) ---
+    ' S? d?ng CreateObject d? không c?n thêm tham chi?u th? công, giúp macro d? chia s? hon
+    Set regEx = CreateObject("VBScript.RegExp")
+    With regEx
+        .Global = True     ' Tìm t?t c? các k?t qu? kh?p, không ch? k?t qu? d?u tiên
+        .Multiline = True  ' Cho phép các ký t? ^ và $ kh?p v?i d?u/cu?i m?i dòng
+        .IgnoreCase = True ' Không phân bi?t ch? hoa/thu?ng
+    End With
+
+    ' --- BU?C 1: L?Y CÁC S? TRONG NGO?C () ---
+    ' M?u \d+ kh?p v?i m?t ho?c nhi?u ch? s?.
+    ' D?u ngo?c () trong m?u dùng d? "b?t" (capture) nhóm ký t? bên trong.
+    ' D?u \ dùng d? thoát các ký t? d?c bi?t nhu ( và )
+    regEx.Pattern = "\((\d+)\)"
+    Set matches = regEx.Execute(selRange.Text)
+    
+    ' Luu các s? tìm du?c vào danh sách
+    For Each match In matches
+        ' match.SubMatches(0) là k?t qu? c?a nhóm du?c "b?t" d?u tiên (s? bên trong ngo?c)
+        paragraphNumbers.Add match.SubMatches(0)
+    Next match
+
+    ' --- BU?C 2: L?Y CÁC S? TH? T? CÂU H?I ---
+    ' C?p nh?t d? x? lý danh sách t? d?ng (auto-numbering) và danh sách da c?p (multilevel list)
+    ' b?ng cách duy?t qua t?ng do?n van (paragraph).
+    Dim p As Paragraph
+    Dim doanVanBan As String
+
+    For Each p In selRange.Paragraphs
+        ' L?y n?i dung text và lo?i b? kho?ng tr?ng th?a ? hai d?u
+        doanVanBan = Trim(p.Range.Text)
+        
+        ' B? qua các do?n van tr?ng d? tránh l?i
+        If Len(doanVanBan) > 1 Then
+            ' Uu tiên ki?m tra d?nh d?ng danh sách tích h?p c?a Word
+            If p.Range.ListFormat.ListType = wdListSimpleNumbering Or p.Range.ListFormat.ListType = wdListOutlineNumbering Then
+                ' ListValue tr? v? giá tr? s? c?a m?c trong danh sách.
+                ' Ðây là cách dáng tin c?y nh?t d? l?y s? th? t?, b?t k? d?nh d?ng hi?n th? là gì (ví d?: a, i, 1.1).
+                If p.Range.ListFormat.ListValue <> 0 Then
+                    questionNumbers.Add p.Range.ListFormat.ListValue
+                End If
+            Else
+                ' N?u không ph?i là danh sách t? d?ng, dùng Bi?u th?c chính quy (Regex)
+                ' d? tìm các s? du?c gõ th? công ? d?u dòng.
+                regEx.Pattern = "^\s*(\d+)[\.\)]"
+                Set matches = regEx.Execute(doanVanBan)
+                
+                If matches.Count > 0 Then
+                    ' N?u tìm th?y, thêm s? vào danh sách
+                    questionNumbers.Add matches(0).SubMatches(0)
+                End If
+            End If
+        End If
+    Next p
+    
+    ' --- BU?C 3: KI?M TRA VÀ XÁC TH?C D? LI?U ---
+    If paragraphNumbers.Count = 0 Then
+        MsgBox "Không tìm th?y s? nào trong d?u ngo?c don '( )'. Vui lòng ki?m tra l?i.", vbExclamation, "L?i D? Li?u"
+        Exit Sub
+    End If
+    
+    If questionNumbers.Count = 0 Then
+        MsgBox "Không tìm th?y s? th? t? câu h?i (ví d?: '1.', '2.', '1)'). Vui lòng ki?m tra l?i.", vbExclamation, "L?i D? Li?u"
+        Exit Sub
+    End If
+
+    If paragraphNumbers.Count <> questionNumbers.Count Then
+        MsgBox "S? lu?ng ch? tr?ng (" & paragraphNumbers.Count & " s?) không kh?p v?i s? lu?ng câu h?i (" & questionNumbers.Count & " câu)." & vbCrLf & vbCrLf & "Vui lòng ki?m tra l?i van b?n dã ch?n.", vbExclamation, "L?i Không Kh?p"
+        Exit Sub
+    End If
+
+    ' --- BU?C 4: TH?C HI?N THAY TH? ---
+    ' S? d?ng d?i tu?ng Find c?a Word d? thay th?, cách này s? gi? nguyên d?nh d?ng c?a van b?n
+    With selRange.Find
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        .Forward = True
+        .Wrap = wdFindStop ' D?ng l?i khi tìm h?t vùng ch?n
+        .Format = False
+        .MatchCase = False
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
+
+        ' L?p qua t?ng s? d? thay th?
+        For i = 1 To paragraphNumbers.Count
+            .Text = "(" & paragraphNumbers(i) & ")"
+            .Replacement.Text = "(" & questionNumbers(i) & ")"
+            
+            ' Th?c hi?n thay th? t?t c? các chu?i kh?p trong vùng ch?n
+            ' Vì m?i s? (19), (20) là duy nh?t nên dùng wdReplaceAll s? an toàn
+            .Execute Replace:=wdReplaceAll
+        Next i
+    End With
+    
+    ' B? ch?n van b?n sau khi hoàn t?t d? ngu?i dùng th?y k?t qu?
+    sel.Collapse Direction:=wdCollapseEnd
+
+    MsgBox "Ðã kh?p thành công " & paragraphNumbers.Count & " s? th? t?!", vbInformation, "Hoàn Thành"
+    
+    ' K?t thúc macro bình thu?ng
+    Exit Sub
+
+' --- B? X? LÝ L?I ---
+ErrorHandler:
+    MsgBox "Ðã có l?i x?y ra:" & vbCrLf & vbCrLf & "L?i s? " & Err.Number & ": " & Err.Description, vbCritical, "L?i Macro"
+End Sub
+
+
+
+Sub HighlightAnswersFinal()
+    Dim doc As Document
+    Dim selRng As Range
+    Dim keyRng As Range
+    Dim questionArea As Range
+    Dim para As Paragraph
+    Dim txt As String
+    Dim ansChar As String
+    Dim keyStart As Long
+    Dim qIndex As Integer
+    Dim answers As Object
+    
+    Set doc = ActiveDocument
+    
+    ' --- BU?C 1: Ki?m tra vùng ch?n ---
+    If Selection.Type = wdSelectionIP Then
+        MsgBox "Vui long boi den vung van ban (Cau hoi + Dap an) truoc khi chay!", vbExclamation
+        Exit Sub
+    End If
+    
+    Set selRng = Selection.Range
+    
+    ' Reset màu cu
+    selRng.HighlightColorIndex = wdNoHighlight
+    selRng.Shading.BackgroundPatternColor = wdColorAutomatic
+    
+    ' --- BU?C M?I: XÓA C?M "questions from X to Y" (B?t k? s? nào) ---
+    Dim delRng As Range
+    Set delRng = selRng.Duplicate
+    
+    With delRng.Find
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        ' [0-9]{1,} nghia là tìm con s? có t? 1 ch? s? tr? lên (1, 10, 100 d?u dính)
+        .Text = "questions from [0-9]{1,} to [0-9]{1,}"
+        .Replacement.Text = "" ' Thay th? b?ng r?ng (Xóa)
+        .Forward = True
+        .Wrap = wdFindStop
+        .Format = False
+        .MatchCase = False
+        .MatchWildcards = True ' B?t ch? d? ký t? d?i di?n
+        .Execute Replace:=wdReplaceAll
+    End With
+    
+    With delRng.Find
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        ' [0-9]{1,} nghia là tìm con s? có t? 1 ch? s? tr? lên (1, 10, 100 d?u dính)
+        .Text = "blanks from [0-9]{1,} to [0-9]{1,}"
+        .Replacement.Text = "" ' Thay th? b?ng r?ng (Xóa)
+        .Forward = True
+        .Wrap = wdFindStop
+        .Format = False
+        .MatchCase = False
+        .MatchWildcards = True ' B?t ch? d? ký t? d?i di?n
+        .Execute Replace:=wdReplaceAll
+    End With
+    
+    ' --- BU?C 2: Tìm v? trí "Answers Keys" ---
+    Set answers = CreateObject("Scripting.Dictionary")
+    Set keyRng = selRng.Duplicate
+    
+    ' Quan tr?ng: T?T Wildcards d? tìm chính xác t? khóa ti?p theo
+    With keyRng.Find
+        .ClearFormatting
+        .Text = "Answers Keys"
+        .MatchCase = False
+        .MatchWildcards = False
+        .Forward = True
+        .Wrap = wdFindStop
+        .Execute
+    End With
+    
+    ' Fallback tìm ki?m
+    If Not keyRng.Find.found Then
+        Set keyRng = selRng.Duplicate
+        With keyRng.Find
+            .Text = "Answer Key"
+            .MatchWildcards = False
+            .Execute
+        End With
+    End If
+    
+    If Not keyRng.Find.found Then
+        MsgBox "Khong tim thay 'Answers Keys'. Luu y: Hay boi den ca phan dap an!", vbExclamation
+        Exit Sub
+    End If
+    
+    keyStart = keyRng.Start
+    qIndex = 1
+    
+    ' --- BU?C 3: Ð?c dáp án ---
+    For Each para In Selection.Paragraphs
+        If para.Range.Start > keyStart Then
+            txt = Trim(para.Range.Text)
+            txt = Replace(txt, vbCr, ""): txt = Replace(txt, vbLf, ""): txt = Replace(txt, Chr(11), "")
+            txt = Trim(txt)
+            
+            If Len(txt) > 0 Then
+                ansChar = ""
+                ' Logic d?c dáp án A, B, C, D
+                If Len(txt) = 1 And txt Like "[A-Da-d]" Then
+                    ansChar = UCase(txt)
+                ElseIf InStr(txt, ".") > 0 Then
+                    Dim parts() As String
+                    parts = Split(txt, ".")
+                    If UBound(parts) >= 1 Then
+                        ansChar = UCase(Trim(parts(1)))
+                        If Len(ansChar) > 1 Then ansChar = Left(ansChar, 1)
+                    End If
+                End If
+                
+                If ansChar Like "[A-D]" Then
+                    If Not answers.Exists(CStr(qIndex)) Then
+                        answers.Add CStr(qIndex), ansChar
+                        qIndex = qIndex + 1
+                    End If
+                End If
+            End If
+        End If
+    Next para
+    
+    ' --- BU?C 4: Tìm và Bôi vàng (Thu?t toán Look Ahead) ---
+    Dim key As Variant
+    Dim qNum As String
+    Dim nextQNum As String
+    Dim currentQRng As Range
+    Dim nextQRng As Range
+    Dim blockRng As Range
+    Dim isValidQuestion As Boolean
+    Dim i As Integer
+    Dim tempRng As Range
+    Dim checkText As String
+    
+    Set questionArea = doc.Range(selRng.Start, keyStart)
+    
+    For Each key In answers.Keys
+        qNum = key
+        ansChar = answers(key)
+        
+        Set currentQRng = questionArea.Duplicate
+        isValidQuestion = False
+        
+        With currentQRng.Find
+            .ClearFormatting
+            .Text = qNum & "."
+            .MatchWildcards = False ' Ð?m b?o t?t Wildcards
+            .Forward = True
+            .Wrap = wdFindStop
+            .MatchWholeWord = False
+        End With
+        
+        Do While currentQRng.Find.Execute
+            ' Check nhanh dòng hi?n t?i
+            If InStr(currentQRng.Paragraphs(1).Range.Text, "A.") > 0 Or InStr(currentQRng.Paragraphs(1).Range.Text, "B.") > 0 Then
+                isValidQuestion = True
+                Exit Do
+            End If
+            
+            ' Check m? r?ng (Look Ahead) 10 dòng bên du?i
+            Set tempRng = currentQRng.Paragraphs(1).Range.Duplicate
+            isValidQuestion = False
+            
+            For i = 1 To 10
+                If tempRng.Next(Unit:=wdParagraph, Count:=1) Is Nothing Then Exit For
+                Set tempRng = tempRng.Next(Unit:=wdParagraph, Count:=1)
+                checkText = tempRng.Text
+                
+                ' N?u th?y d?u hi?u dáp án A., B., A)
+                If InStr(checkText, "A.") > 0 Or InStr(checkText, "B.") > 0 Or InStr(checkText, "A)") > 0 Then
+                    isValidQuestion = True
+                    Exit For
+                End If
+                
+                ' N?u g?p s? câu h?i m?i (VD: 14.) thì d?ng
+                If IsNumeric(Left(Trim(checkText), 1)) And InStr(checkText, ".") > 0 Then
+                   ' D?ng tìm ki?m n?u g?p câu h?i khác chèn vào gi?a
+                End If
+            Next i
+            
+            If isValidQuestion Then Exit Do
+        Loop
+        
+        If isValidQuestion Then
+            nextQNum = CStr(CInt(qNum) + 1)
+            Set nextQRng = questionArea.Duplicate
+            nextQRng.Start = currentQRng.End
+            
+            With nextQRng.Find
+                .ClearFormatting
+                .Text = nextQNum & "."
+                .MatchWildcards = False
+                .Execute
+            End With
+            
+            If nextQRng.Find.found Then
+                Set blockRng = doc.Range(currentQRng.Start, nextQRng.Start - 1)
+            Else
+                Set blockRng = doc.Range(currentQRng.Start, keyStart)
+            End If
+            
+            With blockRng.Find
+                .ClearFormatting
+                .Text = ansChar & "."
+                .MatchCase = True
+                .MatchWildcards = False
+                .Wrap = wdFindStop
+                .Execute
+            End With
+            
+            ' Fallback: Tìm kho?ng tr?ng + A (cho tru?ng h?p s?p x?p câu)
+            If Not blockRng.Find.found Then
+                 With blockRng.Find
+                    .Text = " " & ansChar
+                    .Execute
+                End With
+            End If
+            
+            If blockRng.Find.found Then
+                blockRng.HighlightColorIndex = wdYellow
+            End If
+        End If
+    Next key
+    
+    selRng.Select
+    MsgBox "Da xoa text thua (so bat ky) va boi vang dap an!", vbInformation
+End Sub
+
+
+
+
+Sub HighlightRangeInSelection_V3_Multilevel()
+    Dim doc As Document
+    Dim selRng As Range
+    Dim keyRng As Range
+    Dim questionArea As Range
+    Dim para As Paragraph
+    Dim txt As String
+    Dim ansChar As String
+    Dim keyStart As Long
+    Dim qIndex As Long ' Doi thanh Long de an toan hon
+    Dim answers As Object
+    
+    ' Khai bao bien cho Regex va xu ly chuoi
+    Dim regEx As Object
+    Dim matches As Object
+    Dim qNumKey As String
+    
+    ' Khai bao bien cho chuc nang Xoa (Delete)
+    Dim delRng As Range
+    Dim patterns As Variant
+    Dim i As Integer
+
+    Set doc = ActiveDocument
+
+    ' --- BUOC 1: Kiem tra vung chon ---
+    If Selection.Type = wdSelectionIP Then
+        MsgBox "Vui long boi den vung van ban (Cau hoi + Dap an) truoc khi chay!", vbExclamation
+        Exit Sub
+    End If
+
+    Set selRng = Selection.Range
+
+    ' --- BUOC 1.5: Xoa "questions/blanks from... to..." ---
+    patterns = Array("[Qq]uestions from [!^13]@ to [!^13]@", "[Bb]lanks from [!^13]@ to [!^13]@")
+
+    For i = LBound(patterns) To UBound(patterns)
+        Set delRng = selRng.Duplicate
+        With delRng.Find
+            .ClearFormatting
+            .Text = patterns(i)
+            .MatchWildcards = True
+            .Forward = True
+            .Wrap = wdFindStop
+            Do While .Execute
+                If delRng.Words.Count <= 10 Then
+                    delRng.Delete
+                Else
+                    delRng.Collapse Direction:=wdCollapseEnd
+                End If
+            Loop
+        End With
+    Next i
+
+    Set selRng = Selection.Range
+    Set answers = CreateObject("Scripting.Dictionary")
+    
+    ' Khoi tao Regex de xu ly dang "1. A" hoac "1 A"
+    Set regEx = CreateObject("VBScript.RegExp")
+    regEx.Global = False
+    regEx.IgnoreCase = True
+    ' Mau tim kiem: (So o dau dong)(Dau cham hoac khoang trang)(Ky tu A-D)
+    regEx.Pattern = "^(\d+)[\.\)\s\t]+([A-D])"
+
+    ' --- BUOC 2: Tim vi tri "Answers Keys" ---
+    Set keyRng = selRng.Duplicate
+    With keyRng.Find
+        .ClearFormatting
+        .Text = "Answers Keys"
+        .MatchWildcards = False
+        .MatchCase = False
+        .Forward = True
+        .Wrap = wdFindStop
+        .Execute
+    End With
+
+    If Not keyRng.Find.found Then
+        Set keyRng = selRng.Duplicate
+        With keyRng.Find
+            .Text = "Answer Key"
+            .Execute
+        End With
+    End If
+
+If Not keyRng.Find.found Then
+        Set keyRng = selRng.Duplicate
+        With keyRng.Find
+            .Text = "?áp án"
+            .Execute
+        End With
+    End If
+
+    If Not keyRng.Find.found Then
+        MsgBox "Khong tim thay 'Answers Keys' trong vung chon.", vbExclamation
+        Exit Sub
+    End If
+
+    keyStart = keyRng.Start
+    qIndex = 1
+
+    ' --- BUOC 3: Doc dap an (CAP NHAT MOI: Ho tro Multilevel List & So go tay) ---
+    For Each para In Selection.Paragraphs
+        If para.Range.Start > keyStart Then
+            txt = Trim(para.Range.Text)
+            ' Lam sach ky tu thua
+            txt = Replace(txt, vbCr, "")
+            txt = Replace(txt, vbLf, "")
+            txt = Replace(txt, Chr(11), "")
+            txt = Trim(txt)
+            
+            ansChar = ""
+            qNumKey = ""
+            
+            If Len(txt) > 0 Then
+                ' Uu tien 1: Kiem tra xem co phai Multilevel List / Numbering tu dong cua Word khong
+                If para.Range.ListFormat.ListType <> wdListNoNumbering Then
+                    ' Day la List tu dong, lay gia tri so thuc (VD: 1, 2, 3...)
+                    qNumKey = CStr(para.Range.ListFormat.ListValue)
+                    ' Lay ky tu dau tien cua text (vi du text la "A" hoac "A.")
+                    ansChar = UCase(Left(txt, 1))
+                
+                ' Uu tien 2: Kiem tra neu go tay (VD: "1. A" hoac "1 A") bang Regex
+                ElseIf regEx.Test(txt) Then
+                    Set matches = regEx.Execute(txt)
+                    qNumKey = matches(0).SubMatches(0) ' Lay so (Group 1)
+                    ansChar = UCase(matches(0).SubMatches(1)) ' Lay chu cai (Group 2)
+                    
+                ' Uu tien 3: Chi co chu cai (VD: "A", "B") -> Dung bo dem qIndex
+                Else
+                    If UCase(Left(txt, 1)) Like "[A-D]" Then
+                        qNumKey = CStr(qIndex)
+                        ansChar = UCase(Left(txt, 1))
+                    End If
+                End If
+                
+                ' Luu vao Dictionary neu hop le
+                If ansChar Like "[A-D]" And qNumKey <> "" Then
+                    If Not answers.Exists(qNumKey) Then
+                        answers.Add qNumKey, ansChar
+                    End If
+                    
+                    ' Dong bo hoa qIndex de tranh bi lech neu cac cau sau khong co so
+                    If IsNumeric(qNumKey) Then
+                        If CLng(qNumKey) >= qIndex Then qIndex = CLng(qNumKey) + 1
+                    Else
+                        qIndex = qIndex + 1
+                    End If
+                End If
+            End If
+        End If
+    Next para
+
+    ' --- BUOC 4: Thuat toan tim kiem theo pham vi (Range) ---
+    Dim key As Variant
+    Dim qNum As String
+    Dim nextQNum As String
+    Dim currentQRng As Range
+    Dim nextQRng As Range
+    Dim blockRng As Range
+
+    Set questionArea = doc.Range(selRng.Start, keyStart)
+
+    For Each key In answers.Keys
+        qNum = key
+        ansChar = answers(key)
+        
+        ' 4.1 Tim vi tri cau hien tai (VD: "1.")
+        Set currentQRng = questionArea.Duplicate
+        With currentQRng.Find
+            .ClearFormatting
+            .Text = qNum & "."
+            .MatchWildcards = False
+            .Forward = True
+            .Wrap = wdFindStop
+            .MatchWholeWord = False
+            .Execute
+        End With
+        
+        If currentQRng.Find.found Then
+            ' 4.2 Tim vi tri cau ke tiep (VD: "2.") de lam diem chan duoi
+            nextQNum = CStr(CInt(qNum) + 1)
+            
+            Set nextQRng = questionArea.Duplicate
+            nextQRng.Start = currentQRng.End
+            
+            With nextQRng.Find
+                .ClearFormatting
+                .Text = nextQNum & "."
+                .Forward = True
+                .Wrap = wdFindStop
+                .Execute
+            End With
+            
+            ' 4.3 Thiet lap vung tim kiem (Block Range)
+            If nextQRng.Find.found Then
+                Set blockRng = doc.Range(currentQRng.Start, nextQRng.Start)
+            Else
+                Set blockRng = doc.Range(currentQRng.Start, keyStart)
+            End If
+            
+            ' 4.4 Tim dap an A., B. trong vung Block vua tao
+            With blockRng.Find
+                .ClearFormatting
+                .Text = ansChar & "."
+                .MatchCase = True
+                .Wrap = wdFindStop
+                .Execute
+            End With
+            
+            ' 4.5 Boi vang neu tim thay
+            If blockRng.Find.found Then
+                blockRng.HighlightColorIndex = wdYellow
+            End If
+        End If
+    Next key
+
+    selRng.Select
+    MsgBox "Da xu ly xong! Ho tro Multilevel List va So go tay.", vbInformation
+
+End Sub
+Sub HighlightRangeInSelection_V4_Multilevel()
+    Dim doc As Document
+    Dim selRng As Range
+    Dim keyRng As Range
+    Dim questionArea As Range
+    Dim para As Paragraph
+    Dim txt As String
+    Dim ansChar As String
+    Dim keyStart As Long
+    Dim answers As Object
+    Dim regEx As Object
+    Dim matches As Object
+    Dim qNumKey As String
+    
+    ' Khai bao cho xoa pattern
+    Dim delRng As Range
+    Dim patterns As Variant
+    Dim i As Integer
+
+    Set doc = ActiveDocument
+
+    ' --- BUOC 1: Kiem tra vung chon ---
+    If Selection.Type = wdSelectionIP Then
+        MsgBox "Vui lòng bôi den vùng van b?n (Câu h?i + Ðáp án) tru?c khi ch?y!", vbExclamation
+        Exit Sub
+    End If
+
+    Set selRng = Selection.Range
+
+    ' --- BUOC 1.5: Xóa các dòng rác (Questions from...) ---
+    patterns = Array("[Qq]uestions from [!^13]@ to [!^13]@", "[Bb]lanks from [!^13]@ to [!^13]@")
+    For i = LBound(patterns) To UBound(patterns)
+        Set delRng = selRng.Duplicate
+        With delRng.Find
+            .Text = patterns(i)
+            .MatchWildcards = True
+            .Wrap = wdFindStop
+            Do While .Execute
+                If delRng.Words.Count <= 12 Then delRng.Delete Else delRng.Collapse wdCollapseEnd
+            Loop
+        End With
+    Next i
+
+    Set answers = CreateObject("Scripting.Dictionary")
+    
+    ' Regex c?i ti?n: Nh?n di?n s? ph?c t?p nhu 1.1, 1.a, 10.1...
+    ' Nhóm 1: ([0-9\.]+) -> S? và d?u ch?m. Nhóm 2: ([A-D]) -> Ðáp án
+    Set regEx = CreateObject("VBScript.RegExp")
+    regEx.Global = False
+    regEx.IgnoreCase = True
+    regEx.Pattern = "^([0-9\.]+)[.\)\s\t]+([A-D])"
+
+    ' --- BUOC 2: Tìm v? trí "Answers Keys" ---
+    Set keyRng = selRng.Duplicate
+    Dim foundKey As Boolean: foundKey = False
+    Dim keyWords As Variant: keyWords = Array("Answers Keys", "Answer Key", "Ðáp án", "ANSWER")
+    
+    For Each kw In keyWords
+        With keyRng.Find
+            .Text = CStr(kw)
+            .MatchCase = False
+            If .Execute Then
+                foundKey = True
+                Exit For
+            End If
+        End With
+    Next kw
+
+    If Not foundKey Then
+        MsgBox "Không tìm th?y tiêu d? 'Answers Keys'!", vbExclamation
+        Exit Sub
+    End If
+
+    keyStart = keyRng.Start
+
+    ' --- BUOC 3: Ð?c dáp án (X? lý Multilevel) ---
+    For Each para In selRng.Paragraphs
+        If para.Range.Start >= keyStart Then
+            txt = Trim(para.Range.Text)
+            ' Làm s?ch chu?i
+            txt = Replace(Replace(Replace(txt, vbCr, ""), vbLf, ""), Chr(11), "")
+            
+            qNumKey = ""
+            ansChar = ""
+
+            ' Uu tiên 1: Multilevel List t? d?ng (1.1, 1.2...)
+            If para.Range.ListFormat.ListType <> wdListNoNumbering Then
+                ' L?y chu?i hi?n th? (VD: "1.1") thay vì giá tr? s?
+                qNumKey = para.Range.ListFormat.ListString
+                ' B? d?u ch?m cu?i n?u có (VD "1.1." -> "1.1")
+                If Right(qNumKey, 1) = "." Then qNumKey = Left(qNumKey, Len(qNumKey) - 1)
+                ansChar = UCase(Left(Trim(txt), 1))
+            
+            ' Uu tiên 2: Gõ tay (Regex)
+            ElseIf regEx.Test(txt) Then
+                Set matches = regEx.Execute(txt)
+                qNumKey = matches(0).SubMatches(0)
+                If Right(qNumKey, 1) = "." Then qNumKey = Left(qNumKey, Len(qNumKey) - 1)
+                ansChar = UCase(matches(0).SubMatches(1))
+            End If
+
+            ' Luu vào Dictionary
+            If qNumKey <> "" And ansChar Like "[A-D]" Then
+                If Not answers.Exists(qNumKey) Then answers.Add qNumKey, ansChar
+            End If
+        End If
+    Next para
+
+    ' --- BUOC 4: Tìm và bôi vàng trong vùng câu h?i ---
+    Set questionArea = doc.Range(selRng.Start, keyStart)
+    Dim k As Variant
+    Dim currentQRng As Range
+    Dim nextQRng As Range
+    Dim blockRng As Range
+
+    For Each k In answers.Keys
+        qNumKey = CStr(k)
+        ansChar = answers(k)
+        
+        Set currentQRng = questionArea.Duplicate
+        With currentQRng.Find
+            .ClearFormatting
+            ' Tìm s? câu h?i (VD: "1.1.")
+            .Text = qNumKey & "."
+            .MatchWholeWord = False
+            .Forward = True
+            If .Execute Then
+                ' Xác d?nh di?m k?t thúc c?a câu h?i này (là di?m b?t d?u câu ti?p theo ho?c Answers Keys)
+                ' Tìm b?t k? s? nào ti?p theo có d?u ch?m phía sau d? làm di?m d?ng
+                Set nextQRng = doc.Range(currentQRng.End, keyStart)
+                With nextQRng.Find
+                    .ClearFormatting
+                    .Text = "[0-9]{1,}.[0-9 ]{0,}" ' Tìm d?nh d?ng s? ti?p theo
+                    .MatchWildcards = True
+                    If .Execute Then
+                        Set blockRng = doc.Range(currentQRng.Start, nextQRng.Start)
+                    Else
+                        Set blockRng = doc.Range(currentQRng.Start, keyStart)
+                    End If
+                End With
+                
+                ' Tìm và bôi vàng dáp án trong Block
+                With blockRng.Find
+                    .ClearFormatting
+                    .Text = ansChar & "."
+                    .MatchCase = True
+                    .MatchWildcards = False
+                    Do While .Execute
+                        ' Ð?m b?o dáp án tìm du?c n?m trong block và ? d?u dòng/sau kho?ng tr?ng
+                        blockRng.HighlightColorIndex = wdYellow
+                        Exit Do
+                    Loop
+                End With
+            End If
+        End With
+    Next k
+
+    MsgBox "Hoàn thành! Ðã x? lý " & answers.Count & " câu h?i.", vbInformation
+End Sub
+Sub Highlight_V4_Multilevel_And_Colon()
+    Dim doc As Document
+    Dim selRng As Range
+    Dim keyRng As Range
+    Dim questionArea As Range
+    Dim para As Paragraph
+    Dim txt As String
+    Dim ansChar As String
+    Dim keyStart As Long
+    Dim qIndex As Long
+    Dim answers As Object
+    
+    ' Bien cho Regex (doc dap an)
+    Dim regEx As Object
+    Dim matches As Object
+    Dim qNumKey As String
+    
+    ' Bien xu ly tim cau hoi (New logic)
+    Dim qNum As Long
+    Dim foundStart As Boolean
+    Dim startRng As Range
+    Dim endRng As Range
+    Dim searchRange As Range
+    Dim p As Paragraph
+    
+    Set doc = ActiveDocument
+
+    ' --- BUOC 1: Kiem tra vung chon ---
+    If Selection.Type = wdSelectionIP Then
+        MsgBox "Vui long boi den toan bo vung (Cau hoi + Dap an) truoc khi chay!", vbExclamation
+        Exit Sub
+    End If
+    
+    Set selRng = Selection.Range
+
+    ' --- BUOC 1.5: Xoa text thua (giu nguyen nhu cu) ---
+    Dim delRng As Range
+    Dim patterns As Variant
+    Dim i As Integer
+    patterns = Array("[Qq]uestions from [!^13]@ to [!^13]@", "[Bb]lanks from [!^13]@ to [!^13]@")
+
+    For i = LBound(patterns) To UBound(patterns)
+        Set delRng = selRng.Duplicate
+        With delRng.Find
+            .ClearFormatting
+            .Text = patterns(i)
+            .MatchWildcards = True
+            .Forward = True
+            .Wrap = wdFindStop
+            Do While .Execute
+                If delRng.Words.Count <= 12 Then delRng.Delete Else delRng.Collapse wdCollapseEnd
+            Loop
+        End With
+    Next i
+
+    Set selRng = Selection.Range ' Reset range sau khi xoa
+    Set answers = CreateObject("Scripting.Dictionary")
+    
+    ' Setup Regex cho viec doc dap an (Step 3)
+    Set regEx = CreateObject("VBScript.RegExp")
+    regEx.Global = False
+    regEx.IgnoreCase = True
+    regEx.Pattern = "^(\d+)[\.\)\s\t\:]+([A-D])" ' Them dau : vao regex
+
+    ' --- BUOC 2: Tim vi tri "Answers Keys" ---
+    Set keyRng = selRng.Duplicate
+    With keyRng.Find
+        .ClearFormatting
+        .Text = "Answers Keys"
+        .Forward = True
+        .Wrap = wdFindStop
+        .Execute
+    End With
+
+    If Not keyRng.Find.found Then
+        Set keyRng = selRng.Duplicate
+        With keyRng.Find
+            .Text = "Answer Key"
+            .Execute
+        End With
+    End If
+
+    If Not keyRng.Find.found Then
+        MsgBox "Khong tim thay 'Answers Keys'.", vbExclamation
+        Exit Sub
+    End If
+    keyStart = keyRng.Start
+
+    ' --- BUOC 3: Doc dap an (Key Parsing) ---
+    qIndex = 1
+    For Each para In Selection.Paragraphs
+        If para.Range.Start > keyStart Then
+            txt = Trim(para.Range.Text)
+            ' Clean text
+            txt = Replace(txt, vbCr, ""): txt = Replace(txt, vbLf, ""): txt = Replace(txt, Chr(11), ""): txt = Trim(txt)
+            
+            If Len(txt) > 0 Then
+                qNumKey = ""
+                ansChar = ""
+                
+                ' 3.1: Doc List tu dong (Word List)
+                If para.Range.ListFormat.ListType <> wdListNoNumbering Then
+                    qNumKey = CStr(para.Range.ListFormat.ListValue)
+                    ansChar = UCase(Left(txt, 1))
+                ' 3.2: Doc text go tay (Regex)
+                ElseIf regEx.Test(txt) Then
+                    Set matches = regEx.Execute(txt)
+                    qNumKey = matches(0).SubMatches(0)
+                    ansChar = UCase(matches(0).SubMatches(1))
+                ' 3.3: Fallback (chi co A, B..)
+                ElseIf UCase(Left(txt, 1)) Like "[A-D]" Then
+                    qNumKey = CStr(qIndex)
+                    ansChar = UCase(Left(txt, 1))
+                End If
+                
+                If ansChar Like "[A-D]" And IsNumeric(qNumKey) Then
+                    If Not answers.Exists(qNumKey) Then answers.Add qNumKey, ansChar
+                    If CLng(qNumKey) >= qIndex Then qIndex = CLng(qNumKey) + 1
+                End If
+            End If
+        End If
+    Next para
+
+    ' --- BUOC 4: QUAN TRONG - Tim cau hoi & Highlight ---
+    ' Chien thuat: Quet tung doan van de tim Start va End cua cau hoi
+    ' Cach nay bat duoc ca Multilevel List va Text co dau ":"
+    
+    Set questionArea = doc.Range(selRng.Start, keyStart)
+    Dim currentParaIndex As Long
+    Dim paras As Paragraphs
+    Set paras = questionArea.Paragraphs
+    
+    ' Duyet qua tung KEY trong danh sach dap an
+    Dim vKey As Variant
+    For Each vKey In answers.Keys
+        qNum = CLng(vKey)
+        ansChar = answers(vKey)
+        
+        Set startRng = Nothing
+        Set endRng = Nothing
+        foundStart = False
+        
+        ' 4.1 Tim doan van bat dau cau hoi (Start)
+        For Each p In paras
+            ' Chi xet cac doan van nam trong vung chon
+            If p.Range.Start >= selRng.Start And p.Range.End <= keyStart Then
+                
+                ' KIEM TRA 1: Neu la Multilevel List (So tu dong)
+                If p.Range.ListFormat.ListType <> wdListNoNumbering Then
+                    If p.Range.ListFormat.ListValue = qNum Then
+                        Set startRng = p.Range
+                        foundStart = True
+                        Exit For ' Tim thay roi thi thoat vong lap 4.1
+                    End If
+                
+                ' KIEM TRA 2: Neu la Text thuong (So go tay)
+                Else
+                    txt = Trim(p.Range.Text)
+                    ' Kiem tra bat dau bang "27." hoac "27:" hoac "27)"
+                    ' Dung Like operator de so sanh mau
+                    If txt Like qNum & ".*" Or txt Like qNum & ":*" Or txt Like qNum & ")*" Then
+                        Set startRng = p.Range
+                        foundStart = True
+                        Exit For ' Tim thay roi thi thoat vong lap 4.1
+                    End If
+                End If
+            End If
+        Next p
+        
+        ' 4.2 Neu tim thay cau hoi, tiep tuc tim cau ke tiep (de gioi han vung highlight)
+        If foundStart Then
+            ' Tim vi tri bat dau cua cau tiep theo (qNum + 1)
+            ' De hieu qua, ta tim tiep tu vi tri startRng tro di
+            Dim tempRng As Range
+            Set tempRng = doc.Range(startRng.End, keyStart)
+            
+            For Each p In tempRng.Paragraphs
+                Dim isNextQ As Boolean
+                isNextQ = False
+                
+                ' Check List tu dong cau tiep theo
+                If p.Range.ListFormat.ListType <> wdListNoNumbering Then
+                    If p.Range.ListFormat.ListValue = qNum + 1 Then isNextQ = True
+                Else
+                    ' Check Text go tay cau tiep theo
+                    txt = Trim(p.Range.Text)
+                    If txt Like (qNum + 1) & ".*" Or txt Like (qNum + 1) & ":*" Or txt Like (qNum + 1) & ")*" Then isNextQ = True
+                End If
+                
+                If isNextQ Then
+                    Set endRng = p.Range
+                    Exit For
+                End If
+            Next p
+            
+            ' 4.3 Xac dinh vung tim dap an (Search Block)
+            If endRng Is Nothing Then
+                ' Neu khong tim thay cau sau, lay den het vung questions (truoc Answer Keys)
+                Set searchRange = doc.Range(startRng.Start, keyStart)
+            Else
+                ' Lay tu dau cau nay den dau cau sau
+                Set searchRange = doc.Range(startRng.Start, endRng.Start)
+            End If
+            
+            ' 4.4 Highlight dap an A/B/C/D trong vung da khoanh
+            With searchRange.Find
+                .ClearFormatting
+                .Text = ansChar & "." ' Tim A. hoac B.
+                .MatchCase = True
+                .Wrap = wdFindStop
+                .Execute
+                
+                If .found Then
+                    searchRange.HighlightColorIndex = wdYellow
+                Else
+                    ' Thu tim kieu khong co dau cham (VD: list tu dong A B C D)
+                     .Text = ansChar
+                     .MatchWholeWord = True ' Bat buoc phai la tu rieng le de tranh tim nham trong tu khac
+                     .Execute
+                     If .found Then searchRange.HighlightColorIndex = wdYellow
+                End If
+            End With
+            
+        End If
+    Next vKey
+
+    selRng.Select
+    MsgBox "Da xu ly xong! Ho tro Multilevel List va dinh dang 'So:'", vbInformation
+
+End Sub
+Sub InsertMeaningsFinalFix()
+    Dim selStart As Long, selEnd As Long
+    Dim searchRng As Range, checkRng As Range
+    Dim fullText As String: fullText = ActiveDocument.content.Text
+    Dim pos As Long, dictText As String
+    Dim lines() As String, line As Variant, parts() As String
+    Dim engWord As String, vieMeaning As String
+    Dim loopGuard As Long, totalProcessed As Long
+    
+    ' 1. L?y danh sách t? v?ng
+    pos = InStr(fullText, "Add meanings")
+    If pos = 0 Then
+        MsgBox "Khong tim thay cum 'Add meanings'!", vbCritical
+        Exit Sub
+    End If
+    dictText = Mid(fullText, pos + 12)
+    lines = Split(dictText, vbCr)
+
+    ' Xác d?nh vùng bôi den (Selection)
+    selStart = Selection.Start
+    selEnd = Selection.End
+    If selStart = selEnd Then
+        MsgBox "Hay bôi den doan van ban can xu ly truoc!", vbExclamation
+        Exit Sub
+    End If
+
+    Application.ScreenUpdating = False
+
+    ' 2. Duy?t t?ng dòng t? di?n
+    For Each line In lines
+        If InStr(line, ":") > 0 Then
+            parts = Split(line, ":")
+            engWord = Trim(parts(0))
+            vieMeaning = " [" & Trim(parts(1)) & "]"
+            
+            Application.StatusBar = "Processing: " & engWord
+            DoEvents ' FAIL-SAFE: Nhan Esc hoac Ctrl+Break de dung
+            
+            ' Kh?i t?o vùng tìm ki?m b?t d?u t? d?u vùng ch?n
+            Set searchRng = ActiveDocument.Range(selStart, selEnd)
+            loopGuard = 0
+            
+            With searchRng.Find
+                .ClearFormatting
+                .Text = engWord
+                .Forward = True
+                .Wrap = wdFindStop
+                .MatchWholeWord = (InStr(engWord, " ") = 0) ' Chi dung WholeWord neu la tu don
+                .MatchCase = False
+                
+                Do While .Execute
+                    ' FAIL-SAFE: Ch?t ch?n CPU
+                    loopGuard = loopGuard + 1
+                    If loopGuard > 300 Then Exit Do
+                    
+                    ' KI?M TRA QUÉT TRU?C: Xem 5 ký t? ti?p theo có d?u "[" không
+                    Set checkRng = ActiveDocument.Range(searchRng.End, searchRng.End + 5)
+                    
+                    If InStr(checkRng.Text, "[") = 0 Then
+                        ' A. Bôi d?m t? g?c
+                        searchRng.Font.Bold = True
+                        ' B. Chèn nghia
+                        searchRng.InsertAfter vieMeaning
+                        ' C. B? bôi d?m ph?n nghia
+                        Dim addedRng As Range
+                        Set addedRng = ActiveDocument.Range(searchRng.Start + Len(engWord), searchRng.End)
+                        addedRng.Font.Bold = False
+                        
+                        ' C?p nh?t biên vùng ch?n vì van b?n dài ra
+                        selEnd = selEnd + Len(vieMeaning)
+                        totalProcessed = totalProcessed + 1
+                        
+                        ' NH?Y V?T: Ð?y di?m b?t d?u c?a searchRng qua kh?i ph?n v?a chèn
+                        searchRng.Start = searchRng.End
+                    Else
+                        ' N?u dã có nghia r?i, nh?y qua t? dó d? tìm v? trí ti?p theo
+                        searchRng.Collapse wdCollapseEnd
+                    End If
+                    
+                    ' Luôn bám sát di?m k?t thúc m?i c?a vùng ch?n
+                    searchRng.End = selEnd
+                    DoEvents
+                Loop
+            End With
+        End If
+    Next line
+
+    Application.StatusBar = False
+    Application.ScreenUpdating = True
+    MsgBox "Xong! Da xu ly " & totalProcessed & " tu/cum tu.", vbInformation
+End Sub
+Sub AddHintsToQuestions_V7_AutoNumbering()
+    Dim doc As Document
+    Dim hintsRng As Range
+    Dim processRng As Range
+    Dim p As Paragraph
+    Dim hintsDict As Object
+    Dim regexHint As Object, regexQuest As Object
+    Dim matches As Object
+    Dim txt As String, qNum As String, hintContent As String
+    Dim insertRng As Range
+    
+    ' Bien xu ly vi tri
+    Dim rawTxt As String
+    Dim tabPos As Long
+    Dim numEndPos As Long
+    Dim middleText As String
+    Dim useTabPosition As Boolean
+    
+    Set doc = ActiveDocument
+    
+    ' --- BUOC 0: KIEM TRA VUNG CHON ---
+    If Selection.Type = wdSelectionIP Then
+        MsgBox "Vui long boi den (Select) vung cau hoi muon xu ly truoc khi chay!", vbExclamation
+        Exit Sub
+    End If
+    
+    Set hintsDict = CreateObject("Scripting.Dictionary")
+    
+    ' --- BUOC 1: CAU HINH REGEX ---
+    Set regexHint = CreateObject("VBScript.RegExp")
+    regexHint.Global = False
+    regexHint.IgnoreCase = True
+    ' Pattern nay dung cho list go tay (Manual text)
+    regexHint.Pattern = "^(\d+)\s*[:\.]\s*(.+)"
+    
+    Set regexQuest = CreateObject("VBScript.RegExp")
+    regexQuest.Global = False
+    regexQuest.IgnoreCase = True
+    ' Nhan dien so cau hoi dau dong: "13." hoac "13:" hoac "13)"
+    regexQuest.Pattern = "^(\d+)[\.\)\:]"
+
+    ' --- BUOC 2: TIM VUNG "ADD HINTS" ---
+    Set hintsRng = doc.content
+    With hintsRng.Find
+        .ClearFormatting
+        .Text = "ADD HINTS"
+        .MatchCase = False
+        .Forward = True
+        .Wrap = wdFindStop
+        .Execute
+    End With
+    
+    If Not hintsRng.Find.found Then
+        MsgBox "Khong tim thay cum tu 'ADD HINTS'.", vbExclamation
+        Exit Sub
+    End If
+    
+    ' --- BUOC 3: DOC DU LIEU HINTS (DA CAP NHAT CHO AUTO NUMBERING) ---
+    Dim startProcess As Long
+    startProcess = hintsRng.End
+    
+    For Each p In doc.Paragraphs
+        If p.Range.Start >= startProcess Then
+            txt = Trim(p.Range.Text)
+            ' Lam sach ky tu thua
+            txt = Replace(txt, vbCr, ""): txt = Replace(txt, vbLf, ""): txt = Replace(txt, Chr(11), "")
+            
+            ' TH1: Kiem tra List tu dong (Word Automatic Numbering)
+            If p.Range.ListFormat.ListType <> wdListNoNumbering Then
+                ' Lay gia tri so cua list tu dong (vi du list la 1. thi lay so 1)
+                qNum = CStr(p.Range.ListFormat.ListValue)
+                hintContent = txt ' Voi list tu dong, text chinh la noi dung hint luon
+                
+                ' Neu nguoi dung co lo tay go them dau : hoac . o dau doan van du da co so tu dong
+                ' Thi xu ly cat bo bot (Optional)
+                If Left(hintContent, 1) = ":" Or Left(hintContent, 1) = "." Then
+                    hintContent = Trim(Mid(hintContent, 2))
+                End If
+                
+                If Not hintsDict.Exists(qNum) Then hintsDict.Add qNum, hintContent
+                
+            ' TH2: Kiem tra List go tay (Manual typing "1. Hint")
+            ElseIf regexHint.Test(txt) Then
+                Set matches = regexHint.Execute(txt)
+                qNum = matches(0).SubMatches(0)
+                hintContent = Trim(matches(0).SubMatches(1))
+                If Not hintsDict.Exists(qNum) Then hintsDict.Add qNum, hintContent
+            End If
+            
+        End If
+    Next p
+
+    ' --- BUOC 4: QUET VUNG DUOC CHON (SELECTION) ---
+    Set processRng = Selection.Range
+    
+    For Each p In processRng.Paragraphs
+        ' Chi xu ly neu doan van nam truoc vung ADD HINTS
+        If p.Range.Start < hintsRng.Start Then
+        
+            qNum = ""
+            useTabPosition = False
+            rawTxt = p.Range.Text
+            numEndPos = 0
+            
+            ' 4.1 Xac dinh so cau hoi va vi tri ket thuc cua so
+            If p.Range.ListFormat.ListType <> wdListNoNumbering Then
+                ' List tu dong
+                qNum = CStr(p.Range.ListFormat.ListValue)
+                numEndPos = 0 ' List tu dong khong chiem ky tu trong rawTxt
+            Else
+                ' List go tay
+                If regexQuest.Test(rawTxt) Then
+                    Set matches = regexQuest.Execute(rawTxt)
+                    qNum = matches(0).SubMatches(0)
+                    numEndPos = matches(0).Length ' Do dai cua cum "13."
+                End If
+            End If
+            
+            ' 4.2 Xu ly chen neu tim thay so
+            If qNum <> "" And hintsDict.Exists(qNum) Then
+                hintContent = hintsDict(qNum)
+                Set insertRng = Nothing
+                
+                ' --- KIEM TRA DIEU KIEN "TAB NGAY SAU SO" ---
+                tabPos = InStr(rawTxt, vbTab)
+                
+                If tabPos > numEndPos Then
+                    ' Lay doan van ban giua SO va TAB
+                    middleText = Mid(rawTxt, numEndPos + 1, tabPos - numEndPos - 1)
+                    
+                    ' LOAI BO CAC KY TU KHONG PHAI LA KHOANG TRANG
+                    If InStr(middleText, Chr(11)) > 0 Then
+                        useTabPosition = False
+                    Else
+                        middleText = Replace(middleText, " ", "")
+                        middleText = Replace(middleText, Chr(160), "")
+                        
+                        If Len(middleText) = 0 Then
+                            useTabPosition = True
+                        End If
+                    End If
+                End If
+                
+                ' --- THUC HIEN CHON VI TRI ---
+                If useTabPosition Then
+                    ' Truong hop 1: Chen truoc Tab
+                    Set insertRng = doc.Range(p.Range.Start + tabPos - 1, p.Range.Start + tabPos - 1)
+                Else
+                    ' Truong hop 2: Fallback (Chen truoc ^l hoac cuoi dong)
+                    Set insertRng = p.Range.Duplicate
+                    With insertRng.Find
+                        .ClearFormatting
+                        .Text = "^l"
+                        .Forward = True
+                        .Wrap = wdFindStop
+                        .Execute
+                    End With
+                    
+                    If insertRng.Find.found Then
+                        insertRng.Collapse Direction:=wdCollapseStart
+                    Else
+                        Set insertRng = p.Range.Duplicate
+                        insertRng.MoveEnd Unit:=wdCharacter, Count:=-1
+                        insertRng.Collapse Direction:=wdCollapseEnd
+                    End If
+                End If
+                
+                ' 4.3 Thuc hien chen va Format
+                If Not insertRng Is Nothing Then
+                    insertRng.Text = " " & hintContent
+                    insertRng.Font.Italic = True
+                    insertRng.Font.Size = 9
+                End If
+            End If
+        End If
+    Next p
+    
+    MsgBox "Da xu ly xong! Hint (ca Auto Numbering) duoc dat dung vi tri.", vbInformation
+    
+End Sub
+Sub ABCDboildInSelectedLines()
+    Dim selectedRange As Range
+    Set selectedRange = Selection.Range  ' Limit the range to the selected lines
+
+    ' Remove any formatting from the selected range before performing replacements
+    selectedRange.Find.ClearFormatting
+    selectedRange.Find.Replacement.ClearFormatting
+
+    ' Make "A. " bold
+    With selectedRange.Find
+        .Text = "A. "
+        .Replacement.Text = "A. "
+        .Replacement.Font.Bold = True
+        .Replacement.Font.Italic = False
+        .Forward = True
+        .Wrap = wdFindStop  ' Stop after the selected range
+        .Format = True
+        .MatchCase = True
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
+    End With
+    selectedRange.Find.Execute Replace:=wdReplaceAll
+
+    ' Make "B. " bold
+    With selectedRange.Find
+        .Text = "B. "
+        .Replacement.Text = "B. "
+        .Replacement.Font.Bold = True
+        .Replacement.Font.Italic = False
+        .Forward = True
+        .Wrap = wdFindStop  ' Stop after the selected range
+        .Format = True
+        .MatchCase = True
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
+    End With
+    selectedRange.Find.Execute Replace:=wdReplaceAll
+
+    ' Make "C. " bold
+    With selectedRange.Find
+        .Text = "C. "
+        .Replacement.Text = "C. "
+        .Replacement.Font.Bold = True
+        .Replacement.Font.Italic = False
+        .Forward = True
+        .Wrap = wdFindStop  ' Stop after the selected range
+        .Format = True
+        .MatchCase = True
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
+    End With
+    selectedRange.Find.Execute Replace:=wdReplaceAll
+
+    ' Make "D. " bold
+    With selectedRange.Find
+        .Text = "D. "
+        .Replacement.Text = "D. "
+        .Replacement.Font.Bold = True
+        .Replacement.Font.Italic = False
+        .Forward = True
+        .Wrap = wdFindStop  ' Stop after the selected range
+        .Format = True
+        .MatchCase = True
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
+    End With
+    selectedRange.Find.Execute Replace:=wdReplaceAll
+
+    ' Clear formatting after the replacements
+    With selectedRange.Find
+        .ClearFormatting
+        .Replacement.ClearFormatting
+    End With
+End Sub
+
+
+
+Sub ApplyStrikethroughToEachLine()
+    Dim sel As Range
+    Dim para As Paragraph
+    Dim lineRange As Range
+    Dim firstLineText As String
+    Dim segments() As String
+    Dim i As Integer
+    Dim segmentRange As Range
+    Dim startPos As Long
+    Dim endPos As Long
+    Dim highlightedIndex As Integer
+
+    ' Get the current selection
+    Set sel = Selection.Range
+
+    ' Check if there is a selection
+    If sel.Start <> sel.End Then
+        ' Iterate through each paragraph in the selection
+        For Each para In sel.Paragraphs
+            ' Duplicate the paragraph range to preserve the original
+            Set lineRange = para.Range.Duplicate
+
+            ' Trim the range to the first line only
+            lineRange.End = lineRange.Start
+            lineRange.MoveEndUntil Cset:=vbCr & vbLf, Count:=wdForward
+
+            ' Get the text of the line
+            firstLineText = lineRange.Text
+
+            ' Split the line text into an array of segments based on tabs
+            segments = Split(firstLineText, vbTab)
+
+            ' Initialize the starting position
+            startPos = lineRange.Start
+
+            ' Determine which segment is highlighted
+            highlightedIndex = -1
+            For i = LBound(segments) To UBound(segments)
+                ' Calculate the end position of the segment
+                endPos = startPos + Len(segments(i))
+
+                ' Set a range for each segment based on the start and end positions
+                Set segmentRange = ActiveDocument.Range(startPos, endPos)
+
+                ' Check if the segment is highlighted
+                If segmentRange.HighlightColorIndex <> wdNoHighlight Then
+                    highlightedIndex = i
+                    Exit For
+                End If
+
+                ' Move the start position to the end of the current segment + 1 for the tab character
+                startPos = endPos + 1
+            Next i
+
+            ' Apply strikethrough based on the highlighted index
+            If highlightedIndex >= 1 And highlightedIndex <= 4 Then
+                startPos = lineRange.Start
+                For i = LBound(segments) To UBound(segments)
+                    ' Calculate the end position of the segment
+                    endPos = startPos + Len(segments(i))
+
+                    ' Set a range for each segment based on the start and end positions
+                    Set segmentRange = ActiveDocument.Range(startPos, endPos)
+
+                    ' Apply strikethrough according to the rules
+                    If (highlightedIndex = 1 And (i = 3 Or i = 4)) _
+                    Or (highlightedIndex = 2 And (i = 1 Or i = 3)) _
+                    Or (highlightedIndex = 3 And (i = 1 Or i = 2)) _
+                    Or (highlightedIndex = 4 And (i = 2 Or i = 3)) Then
+                        segmentRange.Font.StrikeThrough = True
+                    End If
+
+                    ' Move the start position to the end of the current segment + 1 for the tab character
+                    startPos = endPos + 1
+                Next i
+            End If
+        Next para
+
+    Else
+        MsgBox "No text selected."
+    End If
+End Sub
+
+
+Sub ApplyONEStrikethroughToEachLine()
+    Dim sel As Range
+    Dim para As Paragraph
+    Dim lineRange As Range
+    Dim firstLineText As String
+    Dim segments() As String
+    Dim i As Integer
+    Dim segmentRange As Range
+    Dim startPos As Long
+    Dim endPos As Long
+    Dim highlightedIndex As Integer
+
+    ' Get the current selection
+    Set sel = Selection.Range
+
+    ' Check if there is a selection
+    If sel.Start <> sel.End Then
+        ' Iterate through each paragraph in the selection
+        For Each para In sel.Paragraphs
+            ' Duplicate the paragraph range to preserve the original
+            Set lineRange = para.Range.Duplicate
+
+            ' Trim the range to the first line only
+            lineRange.End = lineRange.Start
+            lineRange.MoveEndUntil Cset:=vbCr & vbLf, Count:=wdForward
+
+            ' Get the text of the line
+            firstLineText = lineRange.Text
+
+            ' Split the line text into an array of segments based on tabs
+            segments = Split(firstLineText, vbTab)
+
+            ' Initialize the starting position
+            startPos = lineRange.Start
+
+            ' Determine which segment is highlighted
+            highlightedIndex = -1
+            For i = LBound(segments) To UBound(segments)
+                ' Calculate the end position of the segment
+                endPos = startPos + Len(segments(i))
+
+                ' Set a range for each segment based on the start and end positions
+                Set segmentRange = ActiveDocument.Range(startPos, endPos)
+
+                ' Check if the segment is highlighted
+                If segmentRange.HighlightColorIndex <> wdNoHighlight Then
+                    highlightedIndex = i
+                    Exit For
+                End If
+
+                ' Move the start position to the end of the current segment + 1 for the tab character
+                startPos = endPos + 1
+            Next i
+
+            ' Apply strikethrough based on the highlighted index
+            If highlightedIndex >= 1 And highlightedIndex <= 4 Then
+                startPos = lineRange.Start
+                For i = LBound(segments) To UBound(segments)
+                    ' Calculate the end position of the segment
+                    endPos = startPos + Len(segments(i))
+
+                    ' Set a range for each segment based on the start and end positions
+                    Set segmentRange = ActiveDocument.Range(startPos, endPos)
+
+                    ' Apply strikethrough according to the rules
+                    If (highlightedIndex = 1 And (i = 3)) _
+                    Or (highlightedIndex = 2 And (i = 1)) _
+                    Or (highlightedIndex = 3 And (i = 4)) _
+                    Or (highlightedIndex = 4 And (i = 2)) Then
+                        segmentRange.Font.StrikeThrough = True
+                    End If
+
+                    ' Move the start position to the end of the current segment + 1 for the tab character
+                    startPos = endPos + 1
+                Next i
+            End If
+        Next para
+
+    Else
+        MsgBox "No text selected."
+    End If
+End Sub
+
+
+
+
+Sub HighlightWordsWithOriginalHighlight()
+    Dim sel As Range
+    Dim para As Paragraph
+    Dim lineRange As Range
+    Dim firstLineText As String
+    Dim segments() As String
+    Dim i As Integer
+    Dim segmentRange As Range
+    Dim startPos As Long
+    Dim endPos As Long
+    Dim hasHighlight As Boolean
+
+    ' Get the current selection
+    Set sel = Selection.Range
+
+    ' Check if there is a selection
+    If sel.Start <> sel.End Then
+        ' Iterate through each paragraph in the selection
+        For Each para In sel.Paragraphs
+            ' Duplicate the paragraph range to preserve the original
+            Set lineRange = para.Range.Duplicate
+
+            ' Trim the range to the first line only
+            lineRange.End = lineRange.Start
+            lineRange.MoveEndUntil Cset:=vbCr & vbLf, Count:=wdForward
+
+            ' Get the text of the line
+            firstLineText = lineRange.Text
+
+            ' Split the line text into an array of segments based on tabs
+            segments = Split(firstLineText, vbTab)
+
+            ' Initialize the starting position
+            startPos = lineRange.Start
+
+            ' Iterate through each segment
+            For i = LBound(segments) To UBound(segments)
+                ' Calculate the end position of the segment
+                endPos = startPos + Len(segments(i))
+
+                ' Set a range for each segment based on the start and end positions
+                Set segmentRange = ActiveDocument.Range(startPos, endPos)
+
+                ' Check if any part of the segment has a highlight
+                hasHighlight = False
+                For j = 1 To segmentRange.Words.Count
+                    If segmentRange.Words(j).HighlightColorIndex <> wdNoHighlight Then
+                        hasHighlight = True
+                        Exit For
+                    End If
+                Next j
+
+                ' Apply highlight to the entire segment if it contains any highlighted text
+                If hasHighlight Then
+                    segmentRange.HighlightColorIndex = wdYellow
+                End If
+
+                ' Move the start position to the end of the current segment + 1 for the tab character
+                startPos = endPos + 1
+            Next i
+        Next para
+    Else
+        MsgBox "No text selected."
+    End If
+End Sub
+
+
+Sub MulQMaLineBreak()
+'
+' Macro2 Macro
+'
+'
+
+With Selection.Find
+    .Text = "^p"
+    .Replacement.Text = "^p"
+    .ClearFormatting
+    .Replacement.ClearFormatting
+    .Replacement.Highlight = wdNoHighlight
+    .Forward = True
+    .Wrap = wdFindContinue
+    .Format = True
+    .MatchWildcards = False
+    .Execute Replace:=wdReplaceAll
+        
+ End With
+ 
+ With Selection.Find
+    .Text = " A. "
+    .Replacement.Text = "^tA. "
+    .ClearFormatting
+    .Replacement.ClearFormatting
+    .Replacement.Highlight = wdNoHighlight
+    .Forward = True
+    .Wrap = wdFindContinue
+    .Format = True
+    .Execute Replace:=wdReplaceAll
+End With
+    
+With Selection.Find
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        .Text = "^t{2,}"               ' find two or more tabs
+        .Replacement.Text = "^t"       ' replace with a single tab
+        .Forward = True
+        .Wrap = wdFindContinue
+        .Format = False
+        .MatchWildcards = True         ' enables the {2,} quantifier
+        .Execute Replace:=wdReplaceAll
+    End With
+    
+    
+' Remove highlight from tab characters (^t)
+With Selection.Find
+    .Text = "^t"
+    .Replacement.Text = "^t"
+    .ClearFormatting
+    .Replacement.ClearFormatting
+    .Replacement.Highlight = wdNoHighlight
+    .Forward = True
+    .Wrap = wdFindContinue
+    .Format = True
+    .Execute Replace:=wdReplaceAll
+End With
+
+With Selection.Find
+    .Text = "^t^l"
+    .Replacement.Text = "^l"
+    .ClearFormatting
+    .Replacement.ClearFormatting
+    .Replacement.Highlight = wdNoHighlight
+    .Forward = True
+    .Wrap = wdFindContinue
+    .Format = True
+    .Execute Replace:=wdReplaceAll
+End With
+
+
+
+
+Dim i As Integer
+Dim letters As Variant
+letters = Array("A", "B", "C", "D")
+
+For i = LBound(letters) To UBound(letters)
+    With Selection.Find
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        .Text = "^p" & letters(i) & ". "
+        .Replacement.Text = "^l^t" & letters(i) & ". "
+        .Forward = True
+        .Wrap = wdFindStop
+        .Format = False
+        .MatchCase = True
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
+        .Execute Replace:=wdReplaceAll
+    End With
+Next i
+
+For i = LBound(letters) To UBound(letters)
+    With Selection.Find
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        .Text = "^p^t" & letters(i) & ". "
+        .Replacement.Text = "^l^t" & letters(i) & ". "
+        .Forward = True
+        .Wrap = wdFindStop
+        .Format = False
+        .MatchCase = True
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
+        .Execute Replace:=wdReplaceAll
+    End With
+Next i
+
+For i = LBound(letters) To UBound(letters)
+    With Selection.Find
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        .Text = "^l" & letters(i) & ". "
+        .Replacement.Text = "^l^t" & letters(i) & ". "
+        .Forward = True
+        .Wrap = wdFindStop
+        .Format = False
+        .MatchCase = True
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
+        .Execute Replace:=wdReplaceAll
+    End With
+Next i
+
+
+MakeTab
+ABCDboildInSelectedLines
+
+
+End Sub
+
+
+Sub redToKEY()
+'
+' redToKEY Macro
+'
+'
+    Selection.Find.ClearFormatting
+    Selection.Find.Font.Color = wdColorRed
+    Selection.Find.Replacement.ClearFormatting
+    Selection.Find.Replacement.Highlight = True
+    With Selection.Find.Replacement.Font
+        .Bold = False
+        .Color = -587137025
+    End With
+    With Selection.Find
+        .Text = ""
+        .Replacement.Text = ""
+        .Forward = True
+        .Wrap = wdFindAsk
+        .Format = True
+        .MatchCase = False
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
+    End With
+    Options.DefaultHighlightColorIndex = wdYellow
+    Selection.Find.ClearFormatting
+    Selection.Find.Font.Color = wdColorRed
+    Selection.Find.Replacement.ClearFormatting
+    Selection.Find.Replacement.Highlight = True
+    With Selection.Find.Replacement.Font
+        .Bold = False
+        .Color = -587137025
+    End With
+    With Selection.Find
+        .Text = ""
+        .Replacement.Text = ""
+        .Forward = True
+        .Wrap = wdFindAsk
+        .Format = True
+        .MatchCase = False
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
+    End With
+    Selection.Find.Execute Replace:=wdReplaceAll
+End Sub
+
+Sub DeFormat()
+'
+' DeFormat Macro
+'
+'
+    Selection.Font.Name = "Times New Roman"
+    Selection.Font.Size = 10
+    
+    With Selection.ParagraphFormat
+        .SpaceBeforeAuto = False
+        .SpaceAfterAuto = False
+        .LineSpacing = LinesToPoints(1)
+        .SpaceAfter = 0
+        .SpaceBefore = 0
+    End With
+    Selection.ParagraphFormat.HangingPunctuation = CentimetersToPoints(0)
+    Selection.Paragraphs.TabStops.ClearAll
+    
+End Sub
+
+Sub SGM()
+'
+' SGM Macro
+'
+'
+    With Selection.PageSetup
+        .LineNumbering.Active = False
+        .Orientation = wdOrientPortrait
+        .TopMargin = CentimetersToPoints(1.27)
+        .BottomMargin = CentimetersToPoints(1.27)
+        .LeftMargin = CentimetersToPoints(1.27)
+        .RightMargin = CentimetersToPoints(1.27)
+        .Gutter = CentimetersToPoints(0)
+        .HeaderDistance = CentimetersToPoints(0.6)
+        .FooterDistance = CentimetersToPoints(0.6)
+        .PageWidth = CentimetersToPoints(21)
+        .PageHeight = CentimetersToPoints(29.7)
+        .SectionStart = wdSectionNewPage
+        .VerticalAlignment = wdAlignVerticalTop
+        .BookFoldPrintingSheets = 1
+        .GutterPos = wdGutterPosLeft
+    End With
+    
+        If ActiveWindow.View.SplitSpecial <> wdPaneNone Then
+        ActiveWindow.Panes(2).Close
+    End If
+    If ActiveWindow.ActivePane.View.Type = wdNormalView Or ActiveWindow. _
+        ActivePane.View.Type = wdOutlineView Then
+        ActiveWindow.ActivePane.View.Type = wdPrintView
+    End If
+    ActiveWindow.ActivePane.View.SeekView = wdSeekCurrentPageHeader
+    Selection.WholeStory
+    Selection.TypeBackspace
+    Application.Templates( _
+        "C:\Users\Huy\AppData\Roaming\Microsoft\Templates\Normal.dotm"). _
+        BuildingBlockEntries("header").Insert Where:=Selection.Range, RichText:= _
+        True
+    Selection.TypeBackspace
+    Selection.MoveDown Unit:=wdLine, Count:=1
+    Selection.WholeStory
+    Selection.TypeBackspace
+    Selection.Delete Unit:=wdCharacter, Count:=1
+    Application.Templates( _
+        "C:\Users\Huy\AppData\Roaming\Microsoft\Templates\Normal.dotm"). _
+        BuildingBlockEntries("footer").Insert Where:=Selection.Range, RichText:= _
+        True
+    Selection.Delete Unit:=wdCharacter, Count:=1
+    Selection.TypeBackspace
+    
+End Sub
+
+
+Sub TablesToText()
+With Selection
+  While .Tables.Count > 0
+    With .Tables(1)
+      With .Range.Font
+        .Size = 8
+      End With
+      .ConvertToText Separator:=vbTab, NestedTables:=True
+    End With
+  Wend
+End With
+End Sub
+
+
+Sub TranposeReplace()
+'
+' Macro2 Macro
+'
+'
+
+With Selection.Find
+        .Text = "^p"
+        .Replacement.Text = "^p"
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        .Replacement.Highlight = wdNoHighlight
+        .Forward = True
+        .Wrap = wdFindContinue
+        .Format = True
+        .Execute Replace:=wdReplaceAll
+    End With
+    
+    ' Remove highlight from tab characters (^t)
+    With Selection.Find
+        .Text = "^t"
+        .Replacement.Text = "^t"
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        .Replacement.Highlight = wdNoHighlight
+        .Forward = True
+        .Wrap = wdFindContinue
+        .Format = True
+        .Execute Replace:=wdReplaceAll
+    End With
+
+    ' Remove highlight from tab characters (^t)
+    With Selection.Find
+        .Text = "^lA. "
+        .Replacement.Text = "^l^tA. "
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        .Replacement.Highlight = wdNoHighlight
+        .Forward = True
+        .Wrap = wdFindContinue
+        .Format = True
+        .Execute Replace:=wdReplaceAll
+    End With
+
+
+Dim i As Integer
+Dim letters As Variant
+letters = Array("B", "C", "D")
+
+For i = LBound(letters) To UBound(letters)
+    With Selection.Find
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        .Text = "^l" & letters(i) & ". "
+        .Replacement.Text = "^t" & letters(i) & ". "
+        .Forward = True
+        .Wrap = wdFindStop
+        .Format = False
+        .MatchCase = False
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
+        .Execute Replace:=wdReplaceAll
+    End With
+Next i
+
+For i = LBound(letters) To UBound(letters)
+    With Selection.Find
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        .Text = "^l^t" & letters(i) & ". "
+        .Replacement.Text = "^t" & letters(i) & ". "
+        .Forward = True
+        .Wrap = wdFindStop
+        .Format = False
+        .MatchCase = False
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
+        .Execute Replace:=wdReplaceAll
+    End With
+Next i
+
+
+
+
+End Sub
+
+
+Sub MakeTab()
+'
+' MakeTab Macro
+'
+'
+    Selection.ParagraphFormat.TabStops.Add Position:=CentimetersToPoints(1), _
+        Alignment:=wdAlignTabLeft, Leader:=wdTabLeaderSpaces
+    Selection.ParagraphFormat.TabStops.ClearAll
+    ActiveDocument.DefaultTabStop = CentimetersToPoints(1.27)
+    Selection.ParagraphFormat.TabStops.Add Position:=CentimetersToPoints(1), _
+        Alignment:=wdAlignTabLeft, Leader:=wdTabLeaderSpaces
+    Selection.ParagraphFormat.TabStops.Add Position:=CentimetersToPoints(5), _
+        Alignment:=wdAlignTabLeft, Leader:=wdTabLeaderSpaces
+    Selection.ParagraphFormat.TabStops.Add Position:=CentimetersToPoints(9), _
+        Alignment:=wdAlignTabLeft, Leader:=wdTabLeaderSpaces
+    Selection.ParagraphFormat.TabStops.Add Position:=CentimetersToPoints(13), _
+        Alignment:=wdAlignTabLeft, Leader:=wdTabLeaderSpaces
+End Sub
+Sub CTPT()
+'
+' CTPT Macro
+'
+'
+    Selection.Find.ClearFormatting
+    Selection.Find.Replacement.ClearFormatting
+    With Selection.Find
+        .Text = "^g^p"
+        .Replacement.Text = ""
+        .Forward = True
+        .Wrap = wdFindContinue
+        .Format = False
+        .MatchCase = False
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
+    End With
+    Selection.Find.Execute Replace:=wdReplaceAll
+    Selection.Find.ClearFormatting
+    Selection.Find.Replacement.ClearFormatting
+    With Selection.Find
+        .Text = "^p"
+        .Replacement.Text = "^l"
+        .Forward = True
+        .Wrap = wdFindContinue
+        .Format = False
+        .MatchCase = False
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
+    End With
+    Selection.Find.Execute Replace:=wdReplaceAll
+    Selection.Find.ClearFormatting
+    Selection.Find.Replacement.ClearFormatting
+    Selection.Find.Replacement.Font.Bold = True
+    With Selection.Find
+        .Text = "^lBu" & ChrW(7893) & "i"
+        .Replacement.Text = "^pBu" & ChrW(7893) & "i"
+        .Forward = True
+        .Wrap = wdFindContinue
+        .Format = True
+        .MatchCase = False
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .MatchSoundsLike = False
+        .MatchAllWordForms = False
+    End With
+    Selection.Find.Execute Replace:=wdReplaceAll
+    Selection.WholeStory
+    Selection.ConvertToTable Separator:=wdSeparateByParagraphs, NumColumns:=1, _
+         NumRows:=98, AutoFitBehavior:=wdAutoFitFixed
+    With Selection.Tables(1)
+        .Style = "Table Grid"
+        .ApplyStyleHeadingRows = True
+        .ApplyStyleLastRow = False
+        .ApplyStyleFirstColumn = True
+        .ApplyStyleLastColumn = False
+    End With
+End Sub
+
+
+Sub MulQ()
+'
+' MulQ Macro
+'
+'
+
+End Sub
